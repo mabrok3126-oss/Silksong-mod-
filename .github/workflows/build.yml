@@ -1,0 +1,97 @@
+name: Build
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Create project files
+        run: |
+          mkdir mod && cd mod
+
+          cat > NuGet.config << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <add key="nuget" value="https://api.nuget.org/v3/index.json" />
+              <add key="bepinex" value="https://nuget.bepinex.dev/v3/index.json" />
+            </packageSources>
+          </configuration>
+          EOF
+
+          cat > SilksongSpeed.csproj << 'EOF'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>netstandard2.1</TargetFramework>
+              <AssemblyName>SilksongSpeed</AssemblyName>
+              <LangVersion>latest</LangVersion>
+              <ImplicitUsings>disable</ImplicitUsings>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="BepInEx.Core" Version="5.4.21" />
+              <PackageReference Include="UnityEngine.Modules" Version="2022.3.0" IncludeAssets="compile" />
+            </ItemGroup>
+          </Project>
+          EOF
+
+          cat > SpeedMod.cs << 'EOF'
+          using BepInEx;
+          using UnityEngine;
+
+          namespace SilksongSpeed
+          {
+              [BepInPlugin("com.user.silksongspeed", "Silksong Speed", "1.0.0")]
+              public class SpeedPlugin : BaseUnityPlugin
+              {
+                  private float speed = 1f;
+                  private float lastApplied = 1f;
+                  private readonly float[] options = { 1f, 1.5f, 2f, 3f };
+                  private readonly string[] labels = { "x1", "x1.5", "x2", "x3" };
+
+                  private void LateUpdate()
+                  {
+                      float ts = Time.timeScale;
+                      if (ts > 0f && (Mathf.Approximately(ts, 1f) || Mathf.Approximately(ts, lastApplied)))
+                      {
+                          Time.timeScale = speed;
+                          lastApplied = speed;
+                      }
+                  }
+
+                  private void OnGUI()
+                  {
+                      float w = Screen.width * 0.07f;
+                      float h = Screen.height * 0.08f;
+                      float total = w * options.Length;
+                      float x = (Screen.width - total) / 2f;
+                      GUI.depth = -1000;
+                      GUI.skin.button.fontSize = (int)(h * 0.45f);
+
+                      for (int i = 0; i < options.Length; i++)
+                      {
+                          bool selected = Mathf.Approximately(speed, options[i]);
+                          string text = selected ? "[" + labels[i] + "]" : labels[i];
+                          if (GUI.Button(new Rect(x + i * w, 5f, w, h), text))
+                          {
+                              speed = options[i];
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+
+      - name: Build
+        working-directory: mod
+        run: dotnet build -c Release -o out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SilksongSpeed-dll
+          path: mod/out/SilksongSpeed.dll
